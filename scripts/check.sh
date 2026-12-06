@@ -57,7 +57,7 @@ for env_file in "$here"/flavors/*.env; do
   check  "server options are locked"               'OVERWRITE_SETTINGS.*compiled_overwrite_settings' "$cfg"
   check  "settings pages are hidden"               'BUILTIN_SETTINGS.*compiled_builtin_settings' "$cfg"
   check  "custom.txt is ignored"                   'A custom.txt next to the executable is ignored' "$tree/src/common.rs"
-  absent "exe file name cannot pick the server"    'EXE_RENDEZVOUS_SERVER.write()' "$tree/src/platform/windows.rs"
+  check  "exe file name cannot pick the server"    'bail!("server is compiled in")' "$tree/src/platform/windows.rs"
   check  "About links to the source"               'github.com/rokl4nd3r/lunadesk' "$tree/flutter/lib/desktop/pages/desktop_setting_page.dart"
   check  "exe product name is $DISPLAY_NAME"       -F "VALUE \"ProductName\", \"$DISPLAY_NAME\"" "$tree/flutter/windows/runner/Runner.rc"
   check  "exe original name is $APP_NAME.exe"      -F "OriginalFilename = \"$APP_NAME.exe\"" "$tree/Cargo.toml"

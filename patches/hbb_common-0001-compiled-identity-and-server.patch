@@ -1,5 +1,5 @@
 diff --git a/src/config.rs b/src/config.rs
-index 9ee5cac..bf9bd0c 100644
+index 9ee5cac..2afc619 100644
 --- a/src/config.rs
 +++ b/src/config.rs
 @@ -68,18 +68,18 @@ lazy_static::lazy_static! {
@@ -24,7 +24,7 @@ index 9ee5cac..bf9bd0c 100644
  }
  
  #[cfg(target_os = "android")]
-@@ -113,8 +113,51 @@ const CHARS: &[char] = &[
+@@ -113,8 +113,56 @@ const CHARS: &[char] = &[
      'm', 'n', 'p', 'q', 'r', 's', 't', 'u', 'v', 'w', 'x', 'y', 'z',
  ];
  
@@ -43,8 +43,13 @@ index 9ee5cac..bf9bd0c 100644
 +};
 +pub const BUILD_RENDEZVOUS_SERVER: &str = "remote.lunacore.com.br";
 +pub const BUILD_RELAY_SERVER: &str = "remote.lunacore.com.br:21117";
++// Second DNS name for the same service. The installed service registers through both names
++// and a connecting client falls back to the second when the first cannot be reached, so
++// losing one name (or, later, moving one of them to another address) needs no reinstall.
++pub const BUILD_FALLBACK_RENDEZVOUS_SERVER: &str = "mdm2.lunacore.com.br";
 +
-+pub const RENDEZVOUS_SERVERS: &[&str] = &[BUILD_RENDEZVOUS_SERVER];
++pub const RENDEZVOUS_SERVERS: &[&str] =
++    &[BUILD_RENDEZVOUS_SERVER, BUILD_FALLBACK_RENDEZVOUS_SERVER];
 +pub const RS_PUB_KEY: &str = "V1+GSAb038+MkAY31u0fRxBTtjjXoiSoUOUvk4iXmLg=";
 +
 +// Options the user cannot change: they win over the config file, the UI and the command line.
@@ -78,3 +83,16 @@ index 9ee5cac..bf9bd0c 100644
  
  pub const RENDEZVOUS_PORT: i32 = 21116;
  pub const RELAY_PORT: i32 = 21117;
+@@ -1070,6 +1118,12 @@ impl Config {
+     }
+ 
+     pub fn get_rendezvous_servers() -> Vec<String> {
++        // LunaDesk: the compiled list is the whole answer. `custom-rendezvous-server` stays
++        // locked to the first entry (it is what marks this as a self-hosted client), but it
++        // must not shrink the list to one name here.
++        if RENDEZVOUS_SERVERS.len() > 1 {
++            return RENDEZVOUS_SERVERS.iter().map(|x| x.to_string()).collect();
++        }
+         let s = EXE_RENDEZVOUS_SERVER.read().unwrap().clone();
+         if !s.is_empty() {
+             return vec![s];

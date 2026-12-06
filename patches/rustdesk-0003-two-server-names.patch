@@ -1,0 +1,67 @@
+diff --git a/src/rendezvous_mediator.rs b/src/rendezvous_mediator.rs
+index 7e7ea5f..6575e23 100644
+--- a/src/rendezvous_mediator.rs
++++ b/src/rendezvous_mediator.rs
+@@ -355,17 +355,37 @@ impl RendezvousMediator {
+                 for host in servers.clone() {
+                     let server = server.clone();
+                     let timeout = timeout.clone();
++                    // LunaDesk: with two server names, one name failing must not tear down the
++                    // registration made through the other. That name retries on its own.
++                    let independent = servers.len() > 1;
+                     futs.push(tokio::spawn(async move {
+-                        if let Err(err) = Self::start(server, host).await {
+-                            let err = format!("rendezvous mediator error: {err}");
+-                            // When user reboot, there might be below error, waiting too long
+-                            // (CONNECT_TIMEOUT 18s) will make user think there is bug
+-                            if err.contains("10054") || err.contains("11001") {
+-                                // No such host is known. (os error 11001)
+-                                // An existing connection was forcibly closed by the remote host. (os error 10054): also happens for UDP
+-                                *timeout.write().unwrap() = 3000;
++                        loop {
++                            let failed = match Self::start(server.clone(), host.clone()).await {
++                                Ok(()) => false,
++                                Err(err) => {
++                                    let err = format!("rendezvous mediator error: {err}");
++                                    // When user reboot, there might be below error, waiting too long
++                                    // (CONNECT_TIMEOUT 18s) will make user think there is bug
++                                    if err.contains("10054") || err.contains("11001") {
++                                        // No such host is known. (os error 11001)
++                                        // An existing connection was forcibly closed by the remote host. (os error 10054): also happens for UDP
++                                        *timeout.write().unwrap() = 3000;
++                                    }
++                                    log::error!("{err}");
++                                    true
++                                }
++                            };
++                            if !independent || !failed {
++                                break;
++                            }
++                            let mut waited = 0;
++                            while waited < 10 && !SHOULD_EXIT.load(Ordering::SeqCst) {
++                                sleep(1.).await;
++                                waited += 1;
++                            }
++                            if SHOULD_EXIT.load(Ordering::SeqCst) {
++                                break;
+                             }
+-                            log::error!("{err}");
+                         }
+                         // SHOULD_EXIT here is to ensure once one exits, the others also exit.
+                         SHOULD_EXIT.store(true, Ordering::SeqCst);
+@@ -1365,6 +1385,15 @@ impl RendezvousMediator {
+     }
+ 
+     fn get_relay_server(&self, provided_by_rendezvous_server: String) -> String {
++        // LunaDesk: with two server names the relay is the one beside the name this
++        // registration went through, so a session set up through the fallback name does
++        // not depend on the first name.
++        if config::RENDEZVOUS_SERVERS.len() > 1 {
++            return check_port(
++                crate::increase_port(&self.host, 1),
++                config::RELAY_PORT,
++            );
++        }
+         let mut relay_server = Config::get_option("relay-server");
+         if relay_server.is_empty() {
+             relay_server = provided_by_rendezvous_server;

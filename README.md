@@ -16,9 +16,15 @@ out the upstream tag named in [`UPSTREAM`](UPSTREAM) and applies them.
 - **Its own identity.** The app name is compiled in. RustDesk derives the Windows service,
   the install directory, the config directory, the IPC pipe and the URI scheme from that name,
   so this build and a RustDesk on the same machine do not share anything.
-- **One server, compiled in.** Rendezvous server, relay and public key are constants and are
-  locked: the config file, the settings UI, the command line, a `custom.txt` next to the
-  executable and the executable's file name cannot change them.
+- **One server, compiled in, under two DNS names.** Rendezvous server, relay and public key are
+  constants and are locked: the config file, the settings UI, the command line, a `custom.txt`
+  next to the executable and the executable's file name cannot change them.
+  The two names (`remote.lunacore.com.br` and `mdm2.lunacore.com.br`) are the same service
+  with the same key. The installed service registers through both and each name retries on its
+  own, a connecting client falls back to the second name when the first cannot be reached, and
+  the relay used is the one beside the name the session was set up through. Losing one name
+  therefore needs no reinstall. Both names must reach the same `hbbs`: two independent servers
+  do not share who is online.
 - **Settings that could repoint or stop a managed client are hidden**: network, server, proxy,
   security, "stop service", change ID. The permanent password is still set from the command line
   (`--password`, as administrator), which is how the MDM agent manages it.

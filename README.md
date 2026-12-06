@@ -25,6 +25,9 @@ out the upstream tag named in [`UPSTREAM`](UPSTREAM) and applies them.
   the relay used is the one beside the name the session was set up through. Losing one name
   therefore needs no reinstall. Both names must reach the same `hbbs`: two independent servers
   do not share who is online.
+- **Its own id.** RustDesk derives the id from the network card's MAC, so every RustDesk-based
+  client on a machine gets the same number. This build mixes the app name into it: the id
+  stays the same across reinstalls but differs from RustDesk's and between the two flavors.
 - **Settings that could repoint or stop a managed client are hidden**: network, server, proxy,
   security, "stop service", change ID. The permanent password is still set from the command line
   (`--password`, as administrator), which is how the MDM agent manages it.

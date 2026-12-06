@@ -1,5 +1,5 @@
 diff --git a/src/config.rs b/src/config.rs
-index 9ee5cac..2afc619 100644
+index 9ee5cac..90a9537 100644
 --- a/src/config.rs
 +++ b/src/config.rs
 @@ -68,18 +68,18 @@ lazy_static::lazy_static! {
@@ -24,7 +24,7 @@ index 9ee5cac..2afc619 100644
  }
  
  #[cfg(target_os = "android")]
-@@ -113,8 +113,56 @@ const CHARS: &[char] = &[
+@@ -113,8 +113,67 @@ const CHARS: &[char] = &[
      'm', 'n', 'p', 'q', 'r', 's', 't', 'u', 'v', 'w', 'x', 'y', 'z',
  ];
  
@@ -51,6 +51,17 @@ index 9ee5cac..2afc619 100644
 +pub const RENDEZVOUS_SERVERS: &[&str] =
 +    &[BUILD_RENDEZVOUS_SERVER, BUILD_FALLBACK_RENDEZVOUS_SERVER];
 +pub const RS_PUB_KEY: &str = "V1+GSAb038+MkAY31u0fRxBTtjjXoiSoUOUvk4iXmLg=";
++
++// FNV-1a over the app name: a fixed, dependency-free hash, so the same flavor always derives
++// the same id on the same machine.
++fn app_name_hash() -> u32 {
++    let mut h: u32 = 0x811c9dc5;
++    for b in BUILD_APP_NAME.bytes() {
++        h ^= b as u32;
++        h = h.wrapping_mul(0x01000193);
++    }
++    h
++}
 +
 +// Options the user cannot change: they win over the config file, the UI and the command line.
 +fn compiled_overwrite_settings() -> HashMap<String, String> {
@@ -83,7 +94,7 @@ index 9ee5cac..2afc619 100644
  
  pub const RENDEZVOUS_PORT: i32 = 21116;
  pub const RELAY_PORT: i32 = 21117;
-@@ -1070,6 +1118,12 @@ impl Config {
+@@ -1070,6 +1129,12 @@ impl Config {
      }
  
      pub fn get_rendezvous_servers() -> Vec<String> {
@@ -96,3 +107,19 @@ index 9ee5cac..2afc619 100644
          let s = EXE_RENDEZVOUS_SERVER.read().unwrap().clone();
          if !s.is_empty() {
              return vec![s];
+@@ -1199,7 +1264,15 @@ impl Config {
+                 for x in &ma.bytes()[2..] {
+                     id = (id << 8) | (*x as u32);
+                 }
++                // LunaDesk: the MAC alone gives every RustDesk-based client on this machine
++                // the same id, so a RustDesk already installed here and this build would
++                // answer for one number. Mixing in the app name keeps the id stable across
++                // reinstalls but different per app (and per flavor).
++                id ^= app_name_hash();
+                 id &= 0x1FFFFFFF;
++                if id < 100_000_000 {
++                    id += 100_000_000;
++                }
+                 log::info!("Generated id {}", id);
+                 Some(id.to_string())
+             } else {

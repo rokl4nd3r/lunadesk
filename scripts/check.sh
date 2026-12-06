@@ -57,6 +57,7 @@ for env_file in "$here"/flavors/*.env; do
   check  "fallback server name is compiled in"     'BUILD_FALLBACK_RENDEZVOUS_SERVER: &str = "mdm2.lunacore.com.br"' "$cfg"
   check  "both names are in the server list"       '&\[BUILD_RENDEZVOUS_SERVER, BUILD_FALLBACK_RENDEZVOUS_SERVER\]' "$cfg"
   check  "one name failing keeps the other up"     'let independent = servers.len() > 1' "$tree/src/rendezvous_mediator.rs"
+  check  "id differs from RustDesk on the same machine" 'id ^= app_name_hash();' "$cfg"
   check  "server options are locked"               'OVERWRITE_SETTINGS.*compiled_overwrite_settings' "$cfg"
   check  "settings pages are hidden"               'BUILTIN_SETTINGS.*compiled_builtin_settings' "$cfg"
   check  "custom.txt is ignored"                   'A custom.txt next to the executable is ignored' "$tree/src/common.rs"

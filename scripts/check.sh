@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+# Proves the patches still fit the pinned upstream, for every flavor, without building.
+# Run it after editing a patch and after bumping UPSTREAM.
+#
+#   scripts/check.sh [existing-clean-checkout]
+#
+# With no argument it clones the pinned tag into a temp dir (slow: ~1 GB with submodules).
+set -euo pipefail
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# shellcheck disable=SC1091
+. "$here/UPSTREAM"
+
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+
+if [ -n "${1:-}" ]; then
+  base="$(cd "$1" && pwd)"
+else
+  base="$work/base"
+  git clone -q --depth 1 --branch "$RUSTDESK_TAG" --recurse-submodules --shallow-submodules \
+    "$RUSTDESK_REPO" "$base"
+fi
+
+got="$(git -C "$base/libs/hbb_common" rev-parse HEAD)"
+[ "$got" = "$HBB_COMMON_COMMIT" ] || {
+  echo "FAIL: hbb_common is at $got, UPSTREAM pins $HBB_COMMON_COMMIT" >&2; exit 1; }
+
+fail=0
+for env_file in "$here"/flavors/*.env; do
+  flavor="$(basename "$env_file" .env)"
+  tree="$work/$flavor"
+  # A pristine copy of the tracked files only, so a dirty base cannot hide a bad patch.
+  mkdir -p "$tree"
+  git -C "$base" archive HEAD | tar -x -C "$tree"
+  mkdir -p "$tree/libs/hbb_common"
+  git -C "$base/libs/hbb_common" archive HEAD | tar -x -C "$tree/libs/hbb_common"
+  git -C "$tree" init -q && git -C "$tree/libs/hbb_common" init -q
+
+  if ! bash "$here/scripts/apply.sh" "$flavor" "$tree" >/dev/null; then
+    echo "FAIL [$flavor]: apply.sh failed" >&2; fail=1; continue
+  fi
+  # shellcheck disable=SC1090
+  . "$env_file"
+  cfg="$tree/libs/hbb_common/src/config.rs"
+  check() { # check <description> <grep args...>
+    local what="$1"; shift
+    if grep -q "$@"; then echo "ok   [$flavor] $what"; else echo "FAIL [$flavor] $what" >&2; fail=1; fi
+  }
+  absent() {
+    local what="$1"; shift
+    if grep -q "$@"; then echo "FAIL [$flavor] $what" >&2; fail=1; else echo "ok   [$flavor] $what"; fi
+  }
+  absent "app name no longer defaults to RustDesk" 'RwLock::new("RustDesk".to_owned())' "$cfg"
+  absent "public RustDesk server is gone"          'rs-ny.rustdesk.com' "$cfg"
+  check  "server is compiled in"                   'BUILD_RENDEZVOUS_SERVER: &str = "remote.lunacore.com.br"' "$cfg"
+  check  "server options are locked"               'OVERWRITE_SETTINGS.*compiled_overwrite_settings' "$cfg"
+  check  "settings pages are hidden"               'BUILTIN_SETTINGS.*compiled_builtin_settings' "$cfg"
+  check  "custom.txt is ignored"                   'A custom.txt next to the executable is ignored' "$tree/src/common.rs"
+  absent "exe file name cannot pick the server"    'EXE_RENDEZVOUS_SERVER.write()' "$tree/src/platform/windows.rs"
+  check  "About links to the source"               'github.com/rokl4nd3r/lunadesk' "$tree/flutter/lib/desktop/pages/desktop_setting_page.dart"
+  check  "exe product name is $DISPLAY_NAME"       -F "VALUE \"ProductName\", \"$DISPLAY_NAME\"" "$tree/flutter/windows/runner/Runner.rc"
+  check  "exe original name is $APP_NAME.exe"      -F "OriginalFilename = \"$APP_NAME.exe\"" "$tree/Cargo.toml"
+  if cmp -s "$here/branding/$flavor/icon.ico" "$tree/flutter/windows/runner/resources/app_icon.ico"; then
+    echo "ok   [$flavor] icon replaced"
+  else
+    echo "FAIL [$flavor] icon not replaced" >&2; fail=1
+  fi
+done
+
+[ "$fail" = 0 ] && echo "all flavors apply cleanly" || { echo "check failed" >&2; exit 1; }

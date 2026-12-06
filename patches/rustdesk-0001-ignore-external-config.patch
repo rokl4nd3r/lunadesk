@@ -1,0 +1,32 @@
+diff --git a/src/common.rs b/src/common.rs
+index 4bc5bc2..0031523 100644
+--- a/src/common.rs
++++ b/src/common.rs
+@@ -2507,6 +2507,11 @@ pub fn rustdesk_interval(i: Interval) -> ThrottledInterval {
+ }
+ 
+ pub fn load_custom_client() {
++    // LunaDesk: name, server and locked settings are compiled in (hbb_common config.rs).
++    // A custom.txt next to the executable is ignored on purpose.
++    if true {
++        return;
++    }
+     #[cfg(debug_assertions)]
+     if let Ok(data) = std::fs::read_to_string("./custom.txt") {
+         read_custom_client(data.trim());
+diff --git a/src/platform/windows.rs b/src/platform/windows.rs
+index a09783d..0834537 100644
+--- a/src/platform/windows.rs
++++ b/src/platform/windows.rs
+@@ -2209,9 +2209,8 @@ pub fn is_win_10_or_greater() -> bool {
+ }
+ 
+ pub fn bootstrap() -> bool {
+-    if let Ok(lic) = get_license_from_exe_name() {
+-        *config::EXE_RENDEZVOUS_SERVER.write().unwrap() = lic.host.clone();
+-    }
++    // LunaDesk: the server is compiled in. Upstream lets the file name choose it
++    // ("app-host=example.com,key=....exe"), so renaming the executable would repoint it.
+ 
+     #[cfg(debug_assertions)]
+     {

@@ -1,0 +1,4 @@
+# Upstream this build is made from. Bump both lines together, then run scripts/check.sh.
+RUSTDESK_REPO=https://github.com/rustdesk/rustdesk.git
+RUSTDESK_TAG=1.5.3
+HBB_COMMON_COMMIT=fae47e024dd83cef6aaecde0aa7d11731df11649

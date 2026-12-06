@@ -1,0 +1,41 @@
+diff --git a/flutter/lib/desktop/pages/desktop_setting_page.dart b/flutter/lib/desktop/pages/desktop_setting_page.dart
+index 730d758..e0ccd5e 100644
+--- a/flutter/lib/desktop/pages/desktop_setting_page.dart
++++ b/flutter/lib/desktop/pages/desktop_setting_page.dart
+@@ -2595,7 +2595,7 @@ class _AboutState extends State<_About> {
+       final scrollController = ScrollController();
+       return SingleChildScrollView(
+         controller: scrollController,
+-        child: _Card(title: translate('About RustDesk'), children: [
++        child: _Card(title: '${translate('About')} ${bind.mainGetAppNameSync()}', children: [
+           Column(
+             crossAxisAlignment: CrossAxisAlignment.start,
+             children: [
+@@ -2615,20 +2615,17 @@ class _AboutState extends State<_About> {
+               SelectionArea(
+                   child: Text('${translate('ID')}: $myId')
+                       .marginSymmetric(vertical: 4.0)),
++              // LunaDesk: AGPL-3.0 source offer. This build is a modified RustDesk; the
++              // link goes to the repository that holds the changes.
++              SelectionArea(
++                  child: Text('Based on RustDesk (AGPL-3.0)')
++                      .marginSymmetric(vertical: 4.0)),
+               InkWell(
+                   onTap: () {
+-                    launchUrlString('https://rustdesk.com/privacy.html');
+-                  },
+-                  child: Text(
+-                    translate('Privacy Statement'),
+-                    style: linkStyle,
+-                  ).marginSymmetric(vertical: 4.0)),
+-              InkWell(
+-                  onTap: () {
+-                    launchUrlString('https://rustdesk.com');
++                    launchUrlString('https://github.com/rokl4nd3r/lunadesk');
+                   },
+                   child: Text(
+-                    translate('Website'),
++                    'Source code',
+                     style: linkStyle,
+                   ).marginSymmetric(vertical: 4.0)),
+               Container(

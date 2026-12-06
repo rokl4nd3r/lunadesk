@@ -1,0 +1,80 @@
+diff --git a/src/config.rs b/src/config.rs
+index 9ee5cac..bf9bd0c 100644
+--- a/src/config.rs
++++ b/src/config.rs
+@@ -68,18 +68,18 @@ lazy_static::lazy_static! {
+     static ref ONLINE: Mutex<HashMap<String, i64>> = Default::default();
+     pub static ref PROD_RENDEZVOUS_SERVER: RwLock<String> = RwLock::new("".to_owned());
+     pub static ref EXE_RENDEZVOUS_SERVER: RwLock<String> = Default::default();
+-    pub static ref APP_NAME: RwLock<String> = RwLock::new("RustDesk".to_owned());
++    pub static ref APP_NAME: RwLock<String> = RwLock::new(BUILD_APP_NAME.to_owned());
+     static ref KEY_PAIR: Mutex<Option<KeyPair>> = Default::default();
+     static ref USER_DEFAULT_CONFIG: RwLock<(UserDefaultConfig, Instant)> = RwLock::new((UserDefaultConfig::load(), Instant::now()));
+     pub static ref NEW_STORED_PEER_CONFIG: Mutex<HashSet<String>> = Default::default();
+     pub static ref DEFAULT_SETTINGS: RwLock<HashMap<String, String>> = Default::default();
+-    pub static ref OVERWRITE_SETTINGS: RwLock<HashMap<String, String>> = Default::default();
++    pub static ref OVERWRITE_SETTINGS: RwLock<HashMap<String, String>> = RwLock::new(compiled_overwrite_settings());
+     pub static ref DEFAULT_DISPLAY_SETTINGS: RwLock<HashMap<String, String>> = Default::default();
+     pub static ref OVERWRITE_DISPLAY_SETTINGS: RwLock<HashMap<String, String>> = Default::default();
+     pub static ref DEFAULT_LOCAL_SETTINGS: RwLock<HashMap<String, String>> = Default::default();
+     pub static ref OVERWRITE_LOCAL_SETTINGS: RwLock<HashMap<String, String>> = Default::default();
+     pub static ref HARD_SETTINGS: RwLock<HashMap<String, String>> = Default::default();
+-    pub static ref BUILTIN_SETTINGS: RwLock<HashMap<String, String>> = Default::default();
++    pub static ref BUILTIN_SETTINGS: RwLock<HashMap<String, String>> = RwLock::new(compiled_builtin_settings());
+ }
+ 
+ #[cfg(target_os = "android")]
+@@ -113,8 +113,51 @@ const CHARS: &[char] = &[
+     'm', 'n', 'p', 'q', 'r', 's', 't', 'u', 'v', 'w', 'x', 'y', 'z',
+ ];
+ 
+-pub const RENDEZVOUS_SERVERS: &[&str] = &["rs-ny.rustdesk.com"];
+-pub const RS_PUB_KEY: &str = "OeVuKk5nlHiXp+APNn0Y3pC1Iwpwn44JGqrQCsWqmBw=";
++// LunaDesk: identity and server are compiled in. Nothing here depends on a file next to the
++// executable, so deleting or planting one cannot turn this build back into "RustDesk" or
++// point it at another server.
++//
++// The app name picks the Windows service name, the install directory, the config directory,
++// the IPC pipe and the URI scheme, which is what keeps this build apart from any RustDesk
++// already on the machine. Set LUNADESK_APP_NAME at build time to choose the flavor.
++pub const BUILD_APP_NAME: &str = match option_env!("LUNADESK_APP_NAME") {
++    Some(name) => name,
++    None => "LunaDesk",
++};
++pub const BUILD_RENDEZVOUS_SERVER: &str = "remote.lunacore.com.br";
++pub const BUILD_RELAY_SERVER: &str = "remote.lunacore.com.br:21117";
++
++pub const RENDEZVOUS_SERVERS: &[&str] = &[BUILD_RENDEZVOUS_SERVER];
++pub const RS_PUB_KEY: &str = "V1+GSAb038+MkAY31u0fRxBTtjjXoiSoUOUvk4iXmLg=";
++
++// Options the user cannot change: they win over the config file, the UI and the command line.
++fn compiled_overwrite_settings() -> HashMap<String, String> {
++    [
++        ("custom-rendezvous-server", BUILD_RENDEZVOUS_SERVER),
++        (keys::OPTION_RELAY_SERVER, BUILD_RELAY_SERVER),
++        ("key", RS_PUB_KEY),
++    ]
++    .iter()
++    .map(|(k, v)| (k.to_string(), v.to_string()))
++    .collect()
++}
++
++// The settings pages that could repoint or stop the managed client are hidden. The permanent
++// password stays changeable from the command line: the MDM agent sets it with `--password`.
++fn compiled_builtin_settings() -> HashMap<String, String> {
++    [
++        "hide-server-settings",
++        "hide-proxy-settings",
++        "hide-websocket-settings",
++        "hide-network-settings",
++        "hide-security-settings",
++        "hide-stop-service",
++        keys::OPTION_DISABLE_CHANGE_ID,
++    ]
++    .iter()
++    .map(|k| (k.to_string(), "Y".to_owned()))
++    .collect()
++}
+ 
+ pub const RENDEZVOUS_PORT: i32 = 21116;
+ pub const RELAY_PORT: i32 = 21117;

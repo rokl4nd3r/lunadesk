@@ -1,5 +1,5 @@
 diff --git a/src/config.rs b/src/config.rs
-index 9ee5cac..90a9537 100644
+index 9ee5cac..b5c53a2 100644
 --- a/src/config.rs
 +++ b/src/config.rs
 @@ -68,18 +68,18 @@ lazy_static::lazy_static! {
@@ -24,7 +24,7 @@ index 9ee5cac..90a9537 100644
  }
  
  #[cfg(target_os = "android")]
-@@ -113,8 +113,67 @@ const CHARS: &[char] = &[
+@@ -113,8 +113,70 @@ const CHARS: &[char] = &[
      'm', 'n', 'p', 'q', 'r', 's', 't', 'u', 'v', 'w', 'x', 'y', 'z',
  ];
  
@@ -69,6 +69,9 @@ index 9ee5cac..90a9537 100644
 +        ("custom-rendezvous-server", BUILD_RENDEZVOUS_SERVER),
 +        (keys::OPTION_RELAY_SERVER, BUILD_RELAY_SERVER),
 +        ("key", RS_PUB_KEY),
++        // The updater would fetch the official RustDesk release and install it over this
++        // build, dropping the compiled server and identity. Updates come through the MDM agent.
++        ("allow-auto-update", "N"),
 +    ]
 +    .iter()
 +    .map(|(k, v)| (k.to_string(), v.to_string()))
@@ -94,7 +97,7 @@ index 9ee5cac..90a9537 100644
  
  pub const RENDEZVOUS_PORT: i32 = 21116;
  pub const RELAY_PORT: i32 = 21117;
-@@ -1070,6 +1129,12 @@ impl Config {
+@@ -1070,6 +1132,12 @@ impl Config {
      }
  
      pub fn get_rendezvous_servers() -> Vec<String> {
@@ -107,7 +110,7 @@ index 9ee5cac..90a9537 100644
          let s = EXE_RENDEZVOUS_SERVER.read().unwrap().clone();
          if !s.is_empty() {
              return vec![s];
-@@ -1199,7 +1264,15 @@ impl Config {
+@@ -1199,7 +1267,15 @@ impl Config {
                  for x in &ma.bytes()[2..] {
                      id = (id << 8) | (*x as u32);
                  }

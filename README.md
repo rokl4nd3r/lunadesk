@@ -28,6 +28,8 @@ out the upstream tag named in [`UPSTREAM`](UPSTREAM) and applies them.
 - **Its own id.** RustDesk derives the id from the network card's MAC, so every RustDesk-based
   client on a machine gets the same number. This build mixes the app name into it: the id
   stays the same across reinstalls but differs from RustDesk's and between the two flavors.
+- **No self-update.** RustDesk's updater would install the official release over this build.
+  `allow-auto-update` is locked to `N`; new versions come through the MDM agent's package.
 - **Settings that could repoint or stop a managed client are hidden**: network, server, proxy,
   security, "stop service", change ID. The permanent password is still set from the command line
   (`--password`, as administrator), which is how the MDM agent manages it.

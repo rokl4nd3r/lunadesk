@@ -1,8 +1,8 @@
 diff --git a/flutter/lib/main.dart b/flutter/lib/main.dart
-index 09250a8..9c421ae 100644
+index 09250a8..9274891 100644
 --- a/flutter/lib/main.dart
 +++ b/flutter/lib/main.dart
-@@ -35,9 +35,42 @@ int? kWindowId;
+@@ -35,9 +35,73 @@ int? kWindowId;
  WindowType? kWindowType;
  late List<String> kBootArgs;
  
@@ -38,6 +38,37 @@ index 09250a8..9c421ae 100644
 +  lunaLog('start ${args.isEmpty ? '(main window)' : args.first}');
 +}
 +
++// LunaDesk: on some machines (seen on a Windows VM with software rendering) the first frame is
++// generated but never presented, and the window stays white until it is resized. Once the
++// window is up, force a frame and resize it by 1 px and back, which makes the embedder present
++// at the current size. Runs once per window; never throws.
++Future<void> lunaRepaintNudge(String who, {Alignment? alignment}) async {
++  if (!Platform.isWindows) return;
++  try {
++    await Future.delayed(const Duration(milliseconds: 300));
++    WidgetsBinding.instance.scheduleForcedFrame();
++    if (await windowManager.isMaximized() ||
++        await windowManager.isFullScreen() ||
++        await windowManager.isMinimized() ||
++        !await windowManager.isVisible()) {
++      lunaLog('$who: repaint nudge (frame only)');
++      return;
++    }
++    final size = await windowManager.getSize();
++    final bigger = Size(size.width + 1, size.height);
++    if (alignment != null) {
++      await windowManager.setSizeAlignment(bigger, alignment);
++      await windowManager.setSizeAlignment(size, alignment);
++    } else {
++      await windowManager.setSize(bigger);
++      await windowManager.setSize(size);
++    }
++    lunaLog('$who: repaint nudge');
++  } catch (e) {
++    lunaLog('$who: repaint nudge failed: $e');
++  }
++}
++
  Future<void> main(List<String> args) async {
    earlyAssert();
    WidgetsFlutterBinding.ensureInitialized();
@@ -45,7 +76,7 @@ index 09250a8..9c421ae 100644
  
    debugPrint("launch args: $args");
    kBootArgs = List.from(args);
-@@ -120,6 +153,7 @@ Future<void> main(List<String> args) async {
+@@ -120,6 +184,7 @@ Future<void> main(List<String> args) async {
  Future<void> initEnv(String appType) async {
    // global shared preference
    await platformFFI.init(appType);
@@ -53,7 +84,7 @@ index 09250a8..9c421ae 100644
    // global FFI, use this **ONLY** for global configuration
    // for convenience, use global FFI on mobile platform
    // focus on multi-ffi on desktop first
-@@ -133,15 +167,26 @@ Future<void> initEnv(String appType) async {
+@@ -133,15 +198,26 @@ Future<void> initEnv(String appType) async {
  void runMainApp(bool startService) async {
    // register uni links
    await initEnv(kAppTypeMain);
@@ -87,11 +118,32 @@ index 09250a8..9c421ae 100644
  
    bool? alwaysOnTop;
    if (isDesktop) {
-@@ -153,6 +198,7 @@ void runMainApp(bool startService) async {
+@@ -153,8 +229,10 @@ void runMainApp(bool startService) async {
    WindowOptions windowOptions = getHiddenTitleBarWindowOptions(
        isMainWindow: true, alwaysOnTop: alwaysOnTop);
    windowManager.waitUntilReadyToShow(windowOptions, () async {
 +    lunaLog('main window: ready to show');
      // Restore the location of the main window before window hide or show.
      await restoreWindowPosition(WindowType.Main);
++    lunaLog('main window: position restored');
      // Check the startup argument, if we successfully handle the argument, we keep the main window hidden.
+     final handledByUniLinks = await initUniLinks();
+     debugPrint("handled by uni links: $handledByUniLinks");
+@@ -170,6 +248,8 @@ void runMainApp(bool startService) async {
+     windowManager.setTitle(getWindowName());
+     // Do not use `windowManager.setResizable()` here.
+     setResizable(!bind.isIncomingOnly());
++    lunaLog('main window: shown, handled by uni links: $handledByUniLinks');
++    lunaRepaintNudge('main window');
+   });
+ }
+ 
+@@ -318,6 +398,8 @@ showCmWindow({bool isStartup = false}) async {
+     await windowManager.setSizeAlignment(
+         kConnectionManagerWindowSizeClosedChat, Alignment.topRight);
+     _isCmReadyToShow = true;
++    lunaLog('connection manager: shown');
++    lunaRepaintNudge('connection manager', alignment: Alignment.topRight);
+   } else if (_isCmReadyToShow) {
+     if (await windowManager.getOpacity() != 1) {
+       await windowManager.setOpacity(1);

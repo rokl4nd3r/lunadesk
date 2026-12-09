@@ -1,0 +1,54 @@
+diff --git a/src/config.rs b/src/config.rs
+index b5c53a2..a10dc22 100644
+--- a/src/config.rs
++++ b/src/config.rs
+@@ -76,9 +76,9 @@ lazy_static::lazy_static! {
+     pub static ref OVERWRITE_SETTINGS: RwLock<HashMap<String, String>> = RwLock::new(compiled_overwrite_settings());
+     pub static ref DEFAULT_DISPLAY_SETTINGS: RwLock<HashMap<String, String>> = Default::default();
+     pub static ref OVERWRITE_DISPLAY_SETTINGS: RwLock<HashMap<String, String>> = Default::default();
+-    pub static ref DEFAULT_LOCAL_SETTINGS: RwLock<HashMap<String, String>> = Default::default();
++    pub static ref DEFAULT_LOCAL_SETTINGS: RwLock<HashMap<String, String>> = RwLock::new(compiled_default_local_settings());
+     pub static ref OVERWRITE_LOCAL_SETTINGS: RwLock<HashMap<String, String>> = Default::default();
+-    pub static ref HARD_SETTINGS: RwLock<HashMap<String, String>> = Default::default();
++    pub static ref HARD_SETTINGS: RwLock<HashMap<String, String>> = RwLock::new(compiled_hard_settings());
+     pub static ref BUILTIN_SETTINGS: RwLock<HashMap<String, String>> = RwLock::new(compiled_builtin_settings());
+ }
+ 
+@@ -172,12 +172,37 @@ fn compiled_builtin_settings() -> HashMap<String, String> {
+         "hide-security-settings",
+         "hide-stop-service",
+         keys::OPTION_DISABLE_CHANGE_ID,
++        // The home page would credit and link the upstream project on every start. The About
++        // page keeps the license notice and the source link.
++        "hide-powered-by-me",
+     ]
+     .iter()
+     .map(|k| (k.to_string(), "Y".to_owned()))
+     .collect()
+ }
+ 
++// There is no account server behind this build: login, address book and the device-group
++// panel would only show errors.
++fn compiled_hard_settings() -> HashMap<String, String> {
++    ["disable-account", "disable-ab"]
++        .iter()
++        .map(|k| (k.to_string(), "Y".to_owned()))
++        .collect()
++}
++
++// Defaults the user can still change in the settings: the brand's dark theme, and no LAN
++// discovery or device-group tabs on the home page (a managed client connects by ID).
++fn compiled_default_local_settings() -> HashMap<String, String> {
++    [
++        ("theme", "dark"),
++        ("disable-discovery-panel", "Y"),
++        ("disable-group-panel", "Y"),
++    ]
++    .iter()
++    .map(|(k, v)| (k.to_string(), v.to_string()))
++    .collect()
++}
++
+ pub const RENDEZVOUS_PORT: i32 = 21116;
+ pub const RELAY_PORT: i32 = 21117;
+ pub const WS_RENDEZVOUS_PORT: i32 = 21118;

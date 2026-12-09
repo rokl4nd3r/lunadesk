@@ -127,10 +127,12 @@ jobs:
         shell: bash
         run: |
           bash _lunadesk/scripts/apply.sh "${{ matrix.flavor }}" .
-          # APP_NAME for the later steps; the Rust build reads LUNADESK_APP_NAME.
+          # APP_NAME for the later steps; the Rust build reads LUNADESK_APP_NAME and
+          # LUNADESK_DISPLAY_NAME (tray tooltip and the app name inside translated texts).
           . "_lunadesk/flavors/${{ matrix.flavor }}.env"
           echo "APP_NAME=$APP_NAME" >> "$GITHUB_ENV"
           echo "LUNADESK_APP_NAME=$APP_NAME" >> "$GITHUB_ENV"
+          echo "LUNADESK_DISPLAY_NAME=$DISPLAY_NAME" >> "$GITHUB_ENV"
 
       - name: Restore bridge files
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1

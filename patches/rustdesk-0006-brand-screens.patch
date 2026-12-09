@@ -1,0 +1,282 @@
+diff --git a/flutter/lib/desktop/pages/connection_page.dart b/flutter/lib/desktop/pages/connection_page.dart
+index e552a77..0515d56 100644
+--- a/flutter/lib/desktop/pages/connection_page.dart
++++ b/flutter/lib/desktop/pages/connection_page.dart
+@@ -5,7 +5,6 @@ import 'dart:convert';
+ import 'dart:math';
+ 
+ import 'package:flutter/material.dart';
+-import 'package:flutter_hbb/common/widgets/connection_page_title.dart';
+ import 'package:flutter_hbb/consts.dart';
+ import 'package:flutter_hbb/desktop/widgets/popup_menu.dart';
+ import 'package:flutter_hbb/models/state_model.dart';
+@@ -376,16 +375,44 @@ class _ConnectionPageState extends State<ConnectionPage>
+   /// UI for the remote ID TextField.
+   /// Search for a peer.
+   Widget _buildRemoteIDTextField(BuildContext context) {
++    // LunaDesk: the brand's "connect to a computer" card: dark surface with a soft glow of the
++    // gradient, the ID field and a gradient Connect button on one line.
++    final isDark = Theme.of(context).brightness == Brightness.dark;
+     var w = Container(
+-      width: 320 + 20 * 2,
+-      padding: const EdgeInsets.fromLTRB(20, 24, 20, 22),
++      width: 380 + 20 * 2,
++      padding: const EdgeInsets.fromLTRB(20, 22, 20, 22),
+       decoration: BoxDecoration(
+-          borderRadius: const BorderRadius.all(Radius.circular(13)),
+-          border: Border.all(color: Theme.of(context).colorScheme.background)),
++          borderRadius: const BorderRadius.all(Radius.circular(14)),
++          gradient: isDark
++              ? LinearGradient(
++                  begin: Alignment.topRight,
++                  end: Alignment.bottomLeft,
++                  colors: [
++                    kBrandGradient.last.withOpacity(0.22),
++                    kBrandSurface,
++                    kBrandGradient.first.withOpacity(0.18),
++                  ],
++                )
++              : null,
++          border: Border.all(
++              color: isDark
++                  ? kBrandBorder
++                  : Theme.of(context).colorScheme.background)),
+       child: Ink(
+         child: Column(
++          crossAxisAlignment: CrossAxisAlignment.start,
+           children: [
+-            getConnectionPageTitle(context, false).marginOnly(bottom: 15),
++            Text(
++              'Conectar a um computador',
++              style: Theme.of(context)
++                  .textTheme
++                  .titleLarge
++                  ?.copyWith(fontWeight: FontWeight.w700, fontSize: 18),
++            ).marginOnly(bottom: 4),
++            Text(
++              'Digite o ID do computador ou use “Acesso remoto” no painel.',
++              style: Theme.of(context).textTheme.bodySmall,
++            ).marginOnly(bottom: 16),
+             Row(
+               children: [
+                 Expanded(
+@@ -454,20 +481,33 @@ class _ConnectionPageState extends State<ConnectionPage>
+                           focusNode: fieldFocusNode,
+                           style: const TextStyle(
+                             fontFamily: 'WorkSans',
+-                            fontSize: 22,
++                            fontSize: 20,
++                            fontWeight: FontWeight.w600,
++                            letterSpacing: 1.0,
+                             height: 1.4,
+                           ),
+                           maxLines: 1,
+                           cursorColor:
+                               Theme.of(context).textTheme.titleLarge?.color,
+                           decoration: InputDecoration(
+-                              filled: false,
++                              filled: true,
++                              fillColor: isDark ? kBrandRaised : null,
+                               counterText: '',
+                               hintText: _idInputFocused.value
+                                   ? null
+                                   : translate('Enter Remote ID'),
++                              enabledBorder: OutlineInputBorder(
++                                  borderRadius: BorderRadius.circular(10),
++                                  borderSide: BorderSide(
++                                      color: isDark
++                                          ? kBrandBorder
++                                          : Theme.of(context).dividerColor)),
++                              focusedBorder: OutlineInputBorder(
++                                  borderRadius: BorderRadius.circular(10),
++                                  borderSide: const BorderSide(
++                                      color: kBrandAccent, width: 1.5)),
+                               contentPadding: const EdgeInsets.symmetric(
+-                                  horizontal: 15, vertical: 13)),
++                                  horizontal: 14, vertical: 8)),
+                           controller: fieldTextEditingController,
+                           inputFormatters: [IDTextInputFormatter()],
+                           onChanged: (v) {
+@@ -546,27 +586,42 @@ class _ConnectionPageState extends State<ConnectionPage>
+                     );
+                   },
+                 )),
+-              ],
+-            ),
+-            Padding(
+-              padding: const EdgeInsets.only(top: 13.0),
+-              child: Row(mainAxisAlignment: MainAxisAlignment.end, children: [
++                const SizedBox(width: 8),
+                 SizedBox(
+-                  height: 28.0,
+-                  child: ElevatedButton(
+-                    onPressed: () {
+-                      onConnect();
+-                    },
+-                    child: Text(translate("Connect")),
++                  height: 44.0,
++                  child: DecoratedBox(
++                    decoration: BoxDecoration(
++                      gradient: const LinearGradient(colors: kBrandGradient),
++                      borderRadius: BorderRadius.circular(10),
++                    ),
++                    child: ElevatedButton(
++                      style: ElevatedButton.styleFrom(
++                        backgroundColor: Colors.transparent,
++                        shadowColor: Colors.transparent,
++                        foregroundColor: Colors.white,
++                        elevation: 0,
++                        padding: const EdgeInsets.symmetric(horizontal: 18),
++                        shape: RoundedRectangleBorder(
++                            borderRadius: BorderRadius.circular(10)),
++                      ),
++                      onPressed: () {
++                        onConnect();
++                      },
++                      child: Text(translate("Connect"),
++                          style: const TextStyle(fontWeight: FontWeight.w600)),
++                    ),
+                   ),
+                 ),
+-                const SizedBox(width: 8),
++                const SizedBox(width: 6),
+                 Container(
+-                  height: 28.0,
+-                  width: 28.0,
++                  height: 44.0,
++                  width: 30.0,
+                   decoration: BoxDecoration(
+-                    border: Border.all(color: Theme.of(context).dividerColor),
+-                    borderRadius: BorderRadius.circular(8),
++                    border: Border.all(
++                        color: isDark
++                            ? kBrandBorder
++                            : Theme.of(context).dividerColor),
++                    borderRadius: BorderRadius.circular(10),
+                   ),
+                   child: Center(
+                     child: StatefulBuilder(
+@@ -652,7 +707,7 @@ class _ConnectionPageState extends State<ConnectionPage>
+                     ),
+                   ),
+                 ),
+-              ]),
++              ],
+             ),
+           ],
+         ),
+diff --git a/flutter/lib/desktop/pages/server_page.dart b/flutter/lib/desktop/pages/server_page.dart
+index eeb51b6..bcb9428 100644
+--- a/flutter/lib/desktop/pages/server_page.dart
++++ b/flutter/lib/desktop/pages/server_page.dart
+@@ -368,6 +368,11 @@ Widget buildConnectionCard(Client client) {
+       key: ValueKey(client.id),
+       children: [
+         _CmHeader(client: client),
++        // LunaDesk: say plainly, to the person at this PC, who is in control.
++        if (client.authorized &&
++            !client.disconnected &&
++            client.type_() == ClientType.remote)
++          _CmNotice(client: client),
+         client.type_() == ClientType.file ||
+                 client.type_() == ClientType.portForward ||
+                 client.type_() == ClientType.terminal ||
+@@ -385,6 +390,30 @@ Widget buildConnectionCard(Client client) {
+   );
+ }
+ 
++class _CmNotice extends StatelessWidget {
++  final Client client;
++
++  const _CmNotice({Key? key, required this.client}) : super(key: key);
++
++  @override
++  Widget build(BuildContext context) {
++    final style = Theme.of(context)
++        .textTheme
++        .bodyMedium
++        ?.copyWith(fontSize: 13, height: 1.4);
++    return Text.rich(
++      TextSpan(style: style, children: [
++        TextSpan(
++            text: client.name.isNotEmpty ? client.name : client.peerId,
++            style: const TextStyle(fontWeight: FontWeight.bold)),
++        const TextSpan(
++            text: ' está vendo e controlando este computador pelo '
++                '$kBrandDisplayName.'),
++      ]),
++    ).marginSymmetric(horizontal: 10.0, vertical: 2.0);
++  }
++}
++
+ class _AppIcon extends StatelessWidget {
+   const _AppIcon({Key? key}) : super(key: key);
+ 
+@@ -459,12 +488,9 @@ class _CmHeaderState extends State<_CmHeader>
+       decoration: BoxDecoration(
+         borderRadius: BorderRadius.circular(10.0),
+         gradient: LinearGradient(
+-          begin: Alignment.topRight,
+-          end: Alignment.bottomLeft,
+-          colors: [
+-            Color(0xff00bfe1),
+-            Color(0xff0071ff),
+-          ],
++          begin: Alignment.topLeft,
++          end: Alignment.bottomRight,
++          colors: kBrandGradient,
+         ),
+       ),
+       margin: EdgeInsets.symmetric(horizontal: 5.0, vertical: 10.0),
+@@ -536,7 +562,7 @@ class _CmHeaderState extends State<_CmHeader>
+                       client.authorized
+                           ? client.disconnected
+                               ? translate("Disconnected")
+-                              : translate("Connected")
++                              : 'Suporte $kBrandSupportName conectado'
+                           : "${translate("Request access to your device")}...",
+                       style: TextStyle(color: Colors.white),
+                     ).marginOnly(right: 8.0),
+@@ -1038,9 +1064,9 @@ class _CmControlPanel extends StatelessWidget {
+           children: [
+             Expanded(
+               child: buildButton(context,
+-                  color: Colors.redAccent,
++                  color: kBrandDanger,
+                   onClick: handleDisconnect,
+-                  text: 'Disconnect',
++                  text: 'Encerrar acesso',
+                   icon: Icon(
+                     Icons.link_off_rounded,
+                     color: Colors.white,
+diff --git a/flutter/lib/desktop/widgets/remote_toolbar.dart b/flutter/lib/desktop/widgets/remote_toolbar.dart
+index 9863f4e..876e624 100644
+--- a/flutter/lib/desktop/widgets/remote_toolbar.dart
++++ b/flutter/lib/desktop/widgets/remote_toolbar.dart
+@@ -325,13 +325,14 @@ class ToolbarState {
+ }
+ 
+ class _ToolbarTheme {
++  // LunaDesk: brand accent buttons, a lighter tone on hover, and a plain red to end the session.
+   static const Color blueColor = MyTheme.button;
+-  static const Color hoverBlueColor = MyTheme.accent;
++  static const Color hoverBlueColor = kBrandGradientEnd;
+   static Color inactiveColor = Colors.grey[800]!;
+   static Color hoverInactiveColor = Colors.grey[850]!;
+ 
+-  static const Color redColor = Colors.redAccent;
+-  static const Color hoverRedColor = Colors.red;
++  static const Color redColor = kBrandDanger;
++  static const Color hoverRedColor = kBrandDangerHover;
+   // kMinInteractiveDimension
+   static const double height = 20.0;
+   static const double dividerHeight = 12.0;
+@@ -852,7 +853,7 @@ class _RemoteToolbarState extends State<RemoteToolbar> {
+     }
+     if (!isWeb) toolbarItems.add(_RecordMenu());
+     toolbarItems.add(_CloseMenu(id: widget.id, ffi: widget.ffi));
+-    final toolbarBorderRadius = BorderRadius.all(Radius.circular(4.0));
++    final toolbarBorderRadius = BorderRadius.all(Radius.circular(10.0));
+     // innerAxis: how the toolbar icons themselves flow.
+     // outerAxis: how the toolbar block and the handle stack against each other
+     // (perpendicular to the dock edge, so the handle hangs off the interior face).

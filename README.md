@@ -35,6 +35,13 @@ out the upstream tag named in [`UPSTREAM`](UPSTREAM) and applies them.
   (`--password`, as administrator), which is how the MDM agent manages it.
 - **No self-update from RustDesk.** Upstream already skips its update check when the app name
   is not "RustDesk".
+- **Its own look.** A dark theme in the flavor's colors is the default (`THEME_*` in
+  `flavors/<flavor>.env`, turned into `flutter/lib/brand.dart` by `apply.sh`), with the
+  display name in window titles, the tray, the About page and translated texts. The home page
+  is a single "connect to a computer" card with the recent list below (no LAN discovery,
+  address book or account login: there is no account server). The session toolbar and the
+  window shown on the accessed PC use the brand gradient, and that window says who is in
+  control and offers a red "Encerrar acesso".
 - **Not included:** upstream's remote printer driver (it installs a device named after RustDesk).
 
 The exact changes are the files in [`patches/`](patches) and the substitutions in
@@ -57,7 +64,9 @@ Builds are unsigned until a public code-signing certificate is configured (`SIGN
 To edit a patch: check out the pinned tag, run `scripts/apply.sh <flavor> <checkout>`, change the
 code, and re-export with `git diff` (`patches/rustdesk-*` from the main tree, `patches/hbb_common-*`
 from `libs/hbb_common`). To change icons, replace `branding/src/<flavor>.png` and run
-`python3 scripts/make-icons.py`.
+`python3 scripts/make-icons.py [flavor]` (needs Pillow and numpy). `branding/src/luna.png` is the
+neon crescent ("Neon Blue-Violet Crescent Moon"); LunaDesk's app icon puts it on a dark tile with
+a cursor arrow, its tray icon is the crescent alone.
 
 To move to a new RustDesk release, bump `UPSTREAM` and the tool versions at the top of the
 workflow (copy them from upstream's `flutter-build.yml` at that tag), then run `scripts/check.sh`.

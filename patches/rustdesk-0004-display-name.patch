@@ -1,0 +1,53 @@
+diff --git a/src/common.rs b/src/common.rs
+index 0031523..0d64bd5 100644
+--- a/src/common.rs
++++ b/src/common.rs
+@@ -1227,6 +1227,15 @@ pub fn get_app_name() -> String {
+     hbb_common::config::APP_NAME.read().unwrap().clone()
+ }
+ 
++/// LunaDesk: the name people read ("Leopards Remote"). The app name above is an identifier
++/// (service, pipe, directories) and cannot hold spaces. Set LUNADESK_DISPLAY_NAME at build time.
++pub fn get_display_name() -> String {
++    match option_env!("LUNADESK_DISPLAY_NAME") {
++        Some(name) if !name.is_empty() => name.to_owned(),
++        _ => get_app_name(),
++    }
++}
++
+ #[inline]
+ pub fn is_rustdesk() -> bool {
+     hbb_common::config::APP_NAME.read().unwrap().eq("RustDesk")
+diff --git a/src/lang.rs b/src/lang.rs
+index de54b9a..d0a63e3 100644
+--- a/src/lang.rs
++++ b/src/lang.rs
+@@ -271,7 +271,7 @@ pub fn translate_locale(name: String, locale: &str) -> String {
+                 && !name.starts_with("upgrade_rustdesk_server_pro")
+                 && name != "powered_by_me"
+             {
+-                let app_name = crate::get_app_name();
++                let app_name = crate::get_display_name();
+                 if !app_name.contains("RustDesk") {
+                     s = s.replace("RustDesk", &app_name);
+                 } else {
+diff --git a/src/tray.rs b/src/tray.rs
+index 50e2de0..b31734d 100644
+--- a/src/tray.rs
++++ b/src/tray.rs
+@@ -84,13 +84,13 @@ fn make_tray() -> hbb_common::ResultType<()> {
+         if count == 0 {
+             format!(
+                 "{} {}",
+-                crate::get_app_name(),
++                crate::get_display_name(),
+                 translate("Service is running".to_owned()),
+             )
+         } else {
+             format!(
+                 "{} - {}\n{}",
+-                crate::get_app_name(),
++                crate::get_display_name(),
+                 translate("Ready".to_owned()),
+                 translate("{".to_string() + &format!("{count}") + "} sessions"),
+             )

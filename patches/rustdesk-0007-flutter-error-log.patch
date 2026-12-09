@@ -1,0 +1,97 @@
+diff --git a/flutter/lib/main.dart b/flutter/lib/main.dart
+index 09250a8..9c421ae 100644
+--- a/flutter/lib/main.dart
++++ b/flutter/lib/main.dart
+@@ -35,9 +35,42 @@ int? kWindowId;
+ WindowType? kWindowType;
+ late List<String> kBootArgs;
+ 
++// LunaDesk: a release build logs nothing from Dart, so a failure before the first frame leaves
++// only a blank window. Uncaught errors and a short startup trace go to
++// %APPDATA%\<app name>\log\flutter-error.log, next to the Rust log. Never throws.
++void lunaLog(String message) {
++  try {
++    if (!Platform.isWindows) return;
++    final appData = Platform.environment['APPDATA'];
++    if (appData == null || appData.isEmpty) return;
++    final dir = Directory('$appData\\$kBrandAppName\\log');
++    if (!dir.existsSync()) dir.createSync(recursive: true);
++    final file = File('${dir.path}\\flutter-error.log');
++    if (file.existsSync() && file.lengthSync() > 1024 * 1024) file.deleteSync();
++    file.writeAsStringSync(
++        '${DateTime.now().toIso8601String()} [pid $pid] $message\n',
++        mode: FileMode.append,
++        flush: true);
++  } catch (_) {}
++}
++
++void _lunaInstallErrorLog(List<String> args) {
++  final previous = FlutterError.onError;
++  FlutterError.onError = (FlutterErrorDetails details) {
++    lunaLog('FlutterError: ${details.exceptionAsString()}\n${details.stack}');
++    previous?.call(details);
++  };
++  WidgetsBinding.instance.platformDispatcher.onError = (error, stack) {
++    lunaLog('Uncaught: $error\n$stack');
++    return false;
++  };
++  lunaLog('start ${args.isEmpty ? '(main window)' : args.first}');
++}
++
+ Future<void> main(List<String> args) async {
+   earlyAssert();
+   WidgetsFlutterBinding.ensureInitialized();
++  _lunaInstallErrorLog(args);
+ 
+   debugPrint("launch args: $args");
+   kBootArgs = List.from(args);
+@@ -120,6 +153,7 @@ Future<void> main(List<String> args) async {
+ Future<void> initEnv(String appType) async {
+   // global shared preference
+   await platformFFI.init(appType);
++  lunaLog('$appType: ffi ready');
+   // global FFI, use this **ONLY** for global configuration
+   // for convenience, use global FFI on mobile platform
+   // focus on multi-ffi on desktop first
+@@ -133,15 +167,26 @@ Future<void> initEnv(String appType) async {
+ void runMainApp(bool startService) async {
+   // register uni links
+   await initEnv(kAppTypeMain);
+-  checkUpdate();
+-  // trigger connection status updater
+-  await bind.mainCheckConnectStatus();
+-  if (startService) {
+-    gFFI.serverModel.startService();
++  lunaLog('main window: env ready');
++  // LunaDesk: none of these is needed to draw the window. A failure here used to skip
++  // runApp() and leave a blank window; now it is logged and the window still comes up.
++  try {
++    checkUpdate();
++    // trigger connection status updater
++    await bind.mainCheckConnectStatus();
++    lunaLog('main window: connect status checked');
++    if (startService) {
++      gFFI.serverModel.startService();
++    }
++    await Future.wait([gFFI.abModel.loadCache(), gFFI.groupModel.loadCache()]);
++    gFFI.userModel.refreshCurrentUser();
++  } catch (e, st) {
++    lunaLog('main window: startup step failed: $e\n$st');
+   }
+-  await Future.wait([gFFI.abModel.loadCache(), gFFI.groupModel.loadCache()]);
+-  gFFI.userModel.refreshCurrentUser();
++  lunaLog('main window: runApp');
+   runApp(App());
++  WidgetsBinding.instance
++      .addPostFrameCallback((_) => lunaLog('main window: first frame'));
+ 
+   bool? alwaysOnTop;
+   if (isDesktop) {
+@@ -153,6 +198,7 @@ void runMainApp(bool startService) async {
+   WindowOptions windowOptions = getHiddenTitleBarWindowOptions(
+       isMainWindow: true, alwaysOnTop: alwaysOnTop);
+   windowManager.waitUntilReadyToShow(windowOptions, () async {
++    lunaLog('main window: ready to show');
+     // Restore the location of the main window before window hide or show.
+     await restoreWindowPosition(WindowType.Main);
+     // Check the startup argument, if we successfully handle the argument, we keep the main window hidden.

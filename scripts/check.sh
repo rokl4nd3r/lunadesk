@@ -71,6 +71,7 @@ for env_file in "$here"/flavors/*.env; do
   absent "tab bar title no longer says RustDesk"   '"RustDesk",' "$tree/flutter/lib/desktop/widgets/tabbar_widget.dart"
   check  "tray and texts use the display name"     'crate::get_display_name()' "$tree/src/tray.rs"
   check  "connection manager says who is in control" 'está vendo e controlando este computador' "$tree/flutter/lib/desktop/pages/server_page.dart"
+  check  "Dart errors are logged to a file"        'flutter-error.log' "$tree/flutter/lib/main.dart"
   check  "session toolbar ends in red"             'static const Color redColor = kBrandDanger;' "$tree/flutter/lib/desktop/widgets/remote_toolbar.dart"
   check  "exe product name is $DISPLAY_NAME"       -F "VALUE \"ProductName\", \"$DISPLAY_NAME\"" "$tree/flutter/windows/runner/Runner.rc"
   check  "exe original name is $APP_NAME.exe"      -F "OriginalFilename = \"$APP_NAME.exe\"" "$tree/Cargo.toml"

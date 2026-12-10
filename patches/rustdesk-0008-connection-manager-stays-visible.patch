@@ -1,0 +1,52 @@
+diff --git a/flutter/lib/desktop/pages/server_page.dart b/flutter/lib/desktop/pages/server_page.dart
+index bcb9428..8287189 100644
+--- a/flutter/lib/desktop/pages/server_page.dart
++++ b/flutter/lib/desktop/pages/server_page.dart
+@@ -1049,7 +1049,7 @@ class _CmControlPanel extends StatelessWidget {
+             color: MyTheme.accent,
+             onClick: () {
+               handleElevate(context);
+-              windowManager.minimize();
++              // LunaDesk: the window stays up while someone is connected.
+             },
+             icon: Icon(
+               Icons.security_rounded,
+@@ -1112,7 +1112,7 @@ class _CmControlPanel extends StatelessWidget {
+           child: buildButton(context, color: Colors.green[700], onClick: () {
+             handleAccept(context);
+             handleElevate(context);
+-            windowManager.minimize();
++            // LunaDesk: the window stays up while someone is connected.
+           },
+               text: 'Accept and Elevate',
+               icon: Icon(
+@@ -1135,7 +1135,7 @@ class _CmControlPanel extends StatelessWidget {
+                       color: MyTheme.accent,
+                       onClick: () {
+                         handleAccept(context);
+-                        windowManager.minimize();
++                        // LunaDesk: the window stays up while someone is connected.
+                       },
+                       text: 'Accept',
+                       textColor: Colors.white,
+diff --git a/flutter/lib/models/server_model.dart b/flutter/lib/models/server_model.dart
+index bdc4c57..f57c212 100644
+--- a/flutter/lib/models/server_model.dart
++++ b/flutter/lib/models/server_model.dart
+@@ -588,13 +588,9 @@ class ServerModel with ChangeNotifier {
+     Future.delayed(Duration.zero, () async {
+       if (!hideCm) windowOnTop(null);
+     });
+-    // Only do the hidden task when on Desktop.
+-    if (client.authorized && isDesktop) {
+-      cmHiddenTimer = Timer(const Duration(seconds: 3), () {
+-        if (!hideCm) windowManager.minimize();
+-        cmHiddenTimer = null;
+-      });
+-    }
++    // LunaDesk: upstream minimized the connection manager 3 s after a connection was
++    // authorized. The person at this PC must always see that someone is connected, so the
++    // window stays up until the last connection ends; they can still minimize it themselves.
+     parent.target?.chatModel
+         .updateConnIdOfKey(MessageKey(client.peerId, client.id));
+   }

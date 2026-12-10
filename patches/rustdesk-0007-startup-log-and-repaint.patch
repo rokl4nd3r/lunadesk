@@ -1,8 +1,8 @@
 diff --git a/flutter/lib/main.dart b/flutter/lib/main.dart
-index 09250a8..9274891 100644
+index 09250a8..4b01f4f 100644
 --- a/flutter/lib/main.dart
 +++ b/flutter/lib/main.dart
-@@ -35,9 +35,73 @@ int? kWindowId;
+@@ -35,9 +35,42 @@ int? kWindowId;
  WindowType? kWindowType;
  late List<String> kBootArgs;
  
@@ -38,37 +38,6 @@ index 09250a8..9274891 100644
 +  lunaLog('start ${args.isEmpty ? '(main window)' : args.first}');
 +}
 +
-+// LunaDesk: on some machines (seen on a Windows VM with software rendering) the first frame is
-+// generated but never presented, and the window stays white until it is resized. Once the
-+// window is up, force a frame and resize it by 1 px and back, which makes the embedder present
-+// at the current size. Runs once per window; never throws.
-+Future<void> lunaRepaintNudge(String who, {Alignment? alignment}) async {
-+  if (!Platform.isWindows) return;
-+  try {
-+    await Future.delayed(const Duration(milliseconds: 300));
-+    WidgetsBinding.instance.scheduleForcedFrame();
-+    if (await windowManager.isMaximized() ||
-+        await windowManager.isFullScreen() ||
-+        await windowManager.isMinimized() ||
-+        !await windowManager.isVisible()) {
-+      lunaLog('$who: repaint nudge (frame only)');
-+      return;
-+    }
-+    final size = await windowManager.getSize();
-+    final bigger = Size(size.width + 1, size.height);
-+    if (alignment != null) {
-+      await windowManager.setSizeAlignment(bigger, alignment);
-+      await windowManager.setSizeAlignment(size, alignment);
-+    } else {
-+      await windowManager.setSize(bigger);
-+      await windowManager.setSize(size);
-+    }
-+    lunaLog('$who: repaint nudge');
-+  } catch (e) {
-+    lunaLog('$who: repaint nudge failed: $e');
-+  }
-+}
-+
  Future<void> main(List<String> args) async {
    earlyAssert();
    WidgetsFlutterBinding.ensureInitialized();
@@ -76,7 +45,7 @@ index 09250a8..9274891 100644
  
    debugPrint("launch args: $args");
    kBootArgs = List.from(args);
-@@ -120,6 +184,7 @@ Future<void> main(List<String> args) async {
+@@ -120,6 +153,7 @@ Future<void> main(List<String> args) async {
  Future<void> initEnv(String appType) async {
    // global shared preference
    await platformFFI.init(appType);
@@ -84,7 +53,7 @@ index 09250a8..9274891 100644
    // global FFI, use this **ONLY** for global configuration
    // for convenience, use global FFI on mobile platform
    // focus on multi-ffi on desktop first
-@@ -133,15 +198,26 @@ Future<void> initEnv(String appType) async {
+@@ -133,15 +167,26 @@ Future<void> initEnv(String appType) async {
  void runMainApp(bool startService) async {
    // register uni links
    await initEnv(kAppTypeMain);
@@ -118,7 +87,7 @@ index 09250a8..9274891 100644
  
    bool? alwaysOnTop;
    if (isDesktop) {
-@@ -153,8 +229,10 @@ void runMainApp(bool startService) async {
+@@ -153,8 +198,10 @@ void runMainApp(bool startService) async {
    WindowOptions windowOptions = getHiddenTitleBarWindowOptions(
        isMainWindow: true, alwaysOnTop: alwaysOnTop);
    windowManager.waitUntilReadyToShow(windowOptions, () async {
@@ -129,21 +98,616 @@ index 09250a8..9274891 100644
      // Check the startup argument, if we successfully handle the argument, we keep the main window hidden.
      final handledByUniLinks = await initUniLinks();
      debugPrint("handled by uni links: $handledByUniLinks");
-@@ -170,6 +248,8 @@ void runMainApp(bool startService) async {
+@@ -170,6 +217,7 @@ void runMainApp(bool startService) async {
      windowManager.setTitle(getWindowName());
      // Do not use `windowManager.setResizable()` here.
      setResizable(!bind.isIncomingOnly());
 +    lunaLog('main window: shown, handled by uni links: $handledByUniLinks');
-+    lunaRepaintNudge('main window');
    });
  }
  
-@@ -318,6 +398,8 @@ showCmWindow({bool isStartup = false}) async {
+@@ -318,6 +366,7 @@ showCmWindow({bool isStartup = false}) async {
      await windowManager.setSizeAlignment(
          kConnectionManagerWindowSizeClosedChat, Alignment.topRight);
      _isCmReadyToShow = true;
 +    lunaLog('connection manager: shown');
-+    lunaRepaintNudge('connection manager', alignment: Alignment.topRight);
    } else if (_isCmReadyToShow) {
      if (await windowManager.getOpacity() != 1) {
        await windowManager.setOpacity(1);
+diff --git a/flutter/windows/runner/CMakeLists.txt b/flutter/windows/runner/CMakeLists.txt
+index 2dbf0a9..0e3c06f 100644
+--- a/flutter/windows/runner/CMakeLists.txt
++++ b/flutter/windows/runner/CMakeLists.txt
+@@ -8,6 +8,7 @@ project(runner LANGUAGES CXX)
+ # Any new source files that you add to the application should be added here.
+ add_executable(${BINARY_NAME} WIN32
+   "flutter_window.cpp"
++  "luna_repaint.cpp"
+   "main.cpp"
+   "utils.cpp"
+   "win32_desktop.cpp"
+diff --git a/flutter/windows/runner/flutter_window.cpp b/flutter/windows/runner/flutter_window.cpp
+index e6617f3..dbc5fe1 100644
+--- a/flutter/windows/runner/flutter_window.cpp
++++ b/flutter/windows/runner/flutter_window.cpp
+@@ -17,6 +17,7 @@
+ #include <optional>
+ #include <memory>
+ 
++#include "luna_repaint.h"
+ #include "win32_desktop.h"
+ 
+ namespace {
+@@ -153,6 +154,10 @@ bool FlutterWindow::OnCreate() {
+         registry->GetRegistrarForPlugin("TextureRgbaRendererPlugin"));
+     FlutterGpuTextureRendererPluginCApiRegisterWithRegistrar(
+         registry->GetRegistrarForPlugin("FlutterGpuTextureRendererPluginCApi"));
++    // LunaDesk: session, file transfer and other sub-windows get the same
++    // guard as the main window (see luna_repaint.h). The plugin has parented
++    // the view to its top-level window by now.
++    luna_repaint::Attach(flutter_view_controller, "sub-window");
+   });
+   SetChildContent(flutter_controller_->view()->GetNativeWindow());
+ 
+@@ -161,6 +166,14 @@ bool FlutterWindow::OnCreate() {
+       [this]() { first_frame_rendered_ = true; });
+   SetTimer(GetHandle(), kForceRedrawTimerId, kForceRedrawIntervalMs, nullptr);
+ 
++  // LunaDesk: upstream's timer above stops after the first frame, which is
++  // usually drawn while the window is still hidden. The guard covers every
++  // later show, maximize, restore, display wake-up and unlock (see
++  // luna_repaint.h). The engine keeps one next-frame callback, so the guard's
++  // replaces upstream's; it sets the same flag.
++  luna_repaint::Attach(flutter_controller_.get(), repaint_guard_name_,
++                       [this]() { first_frame_rendered_ = true; });
++
+   return true;
+ }
+ 
+diff --git a/flutter/windows/runner/flutter_window.h b/flutter/windows/runner/flutter_window.h
+index e7aad49..f436ad0 100644
+--- a/flutter/windows/runner/flutter_window.h
++++ b/flutter/windows/runner/flutter_window.h
+@@ -5,6 +5,7 @@
+ #include <flutter/flutter_view_controller.h>
+ 
+ #include <memory>
++#include <string>
+ 
+ #include "win32_window.h"
+ 
+@@ -15,6 +16,10 @@ class FlutterWindow : public Win32Window {
+   explicit FlutterWindow(const flutter::DartProject& project);
+   virtual ~FlutterWindow();
+ 
++  // LunaDesk: the name this window's lines carry in flutter-error.log (see
++  // luna_repaint.h). Call before CreateAndShow.
++  void SetRepaintGuardName(const std::string& name) { repaint_guard_name_ = name; }
++
+  protected:
+   // Win32Window:
+   bool OnCreate() override;
+@@ -36,6 +41,8 @@ class FlutterWindow : public Win32Window {
+ 
+   // Number of force-redraw attempts made so far.
+   UINT force_redraw_tries_ = 0;
++
++  std::string repaint_guard_name_ = "main window";
+ };
+ 
+ #endif  // RUNNER_FLUTTER_WINDOW_H_
+diff --git a/flutter/windows/runner/luna_repaint.cpp b/flutter/windows/runner/luna_repaint.cpp
+new file mode 100644
+index 0000000..0e49d42
+--- /dev/null
++++ b/flutter/windows/runner/luna_repaint.cpp
+@@ -0,0 +1,423 @@
++#include "luna_repaint.h"
++
++#include <flutter/flutter_engine.h>
++#include <flutter/flutter_view_controller.h>
++#include <wtsapi32.h>
++
++#include <cstdio>
++#include <cstring>
++#include <iterator>
++#include <utility>
++
++#pragma comment(lib, "wtsapi32.lib")
++
++namespace luna_repaint {
++namespace {
++
++constexpr wchar_t kGuardProp[] = L"LunaDeskRepaintGuard";
++
++// Distinct from upstream's force-redraw timer (0xFB15) on the same windows.
++constexpr UINT_PTR kKickTimerId = 0x4C01;
++constexpr UINT_PTR kSettleTimerId = 0x4C02;
++
++// When the kicks run, counted from the event that started them.
++constexpr UINT kKickAtMs[] = {100, 500, 1500};
++
++// How long the view stays 1 px wider before the guard asks for the frame that
++// ends a kick. Long enough that no frame begun at the old size is still on its
++// way, so the frame that arrives afterwards is of the current size.
++constexpr UINT kSettleMs = 300;
++
++// GUID_CONSOLE_DISPLAY_STATE, spelled out so no INITGUID or extra library is
++// needed.
++const GUID kConsoleDisplayState = {
++    0x6fe69556, 0x704a, 0x47a0, {0x8f, 0x24, 0xc2, 0x8d, 0x93, 0x6f, 0xda, 0x47}};
++
++enum class Stage {
++  kIdle,        // the view has the client area's size
++  kSettling,    // the view is 1 px wider; waiting for kSettleTimerId
++  kConfirming,  // waiting for a frame drawn after the settle time
++};
++
++struct Guard {
++  HWND window = nullptr;
++  HWND view = nullptr;
++  WNDPROC original = nullptr;
++  flutter::FlutterViewController* controller = nullptr;
++  std::function<void()> on_frame;
++  std::string name;
++
++  HPOWERNOTIFY display_notify = nullptr;
++  bool session_notify = false;
++  bool display_off = false;
++
++  // The series of kicks: index of the next one, and whether one is pending.
++  size_t next_kick = 0;
++  bool series_pending = false;
++
++  Stage stage = Stage::kIdle;
++  // Tags frame callbacks, so a late one from an abandoned kick is ignored.
++  WPARAM generation = 0;
++
++  WPARAM last_size = SIZE_RESTORED;
++  bool in_size_move = false;
++};
++
++std::wstring g_app_name;
++
++UINT FrameMessage() {
++  static const UINT id = RegisterWindowMessageW(L"LunaDeskRepaintFrame");
++  return id;
++}
++
++Guard* GetGuard(HWND hwnd) {
++  return static_cast<Guard*>(GetPropW(hwnd, kGuardProp));
++}
++
++// The engine owns the view window, and the controller owns the engine: while
++// the view window exists, the controller does too. Everything runs on the
++// window's thread, so this cannot change between the check and the use.
++bool ViewAlive(const Guard& g) {
++  return g.controller != nullptr && IsWindow(g.view) &&
++         GetAncestor(g.view, GA_PARENT) == g.window;
++}
++
++bool ClientSize(const Guard& g, LONG* width, LONG* height) {
++  RECT rect;
++  if (!GetClientRect(g.window, &rect)) {
++    return false;
++  }
++  *width = rect.right - rect.left;
++  *height = rect.bottom - rect.top;
++  return *width > 0 && *height > 0;
++}
++
++void SetViewSize(const Guard& g, LONG width, LONG height) {
++  SetWindowPos(g.view, nullptr, 0, 0, width, height,
++               SWP_NOMOVE | SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_NOACTIVATE);
++}
++
++// Asks the engine to post FrameMessage() back once it has drawn a frame. The
++// engine runs the callback on this thread, but it must not ask for the next
++// one from inside it (the wrapper clears the callback after running it), so it
++// only posts.
++void ExpectFrame(const Guard& g) {
++  HWND window = g.window;
++  WPARAM generation = g.generation;
++  g.controller->engine()->SetNextFrameCallback([window, generation]() {
++    PostMessageW(window, FrameMessage(), generation, 0);
++  });
++}
++
++// Makes the view 1 px wider than the client area and starts the settle time.
++void Grow(Guard* g) {
++  LONG width = 0;
++  LONG height = 0;
++  if (!ViewAlive(*g) || !ClientSize(*g, &width, &height)) {
++    return;
++  }
++  ++g->generation;
++  g->stage = Stage::kSettling;
++  SetViewSize(*g, width + 1, height);
++  SetTimer(g->window, kSettleTimerId, kSettleMs, nullptr);
++}
++
++void StartSeries(Guard* g, const char* reason) {
++  // One show sends both WM_SHOWWINDOW and WM_WINDOWPOSCHANGED: log it once.
++  bool restart = g->series_pending && g->next_kick == 0;
++  g->next_kick = 0;
++  g->series_pending = true;
++  SetTimer(g->window, kKickTimerId, kKickAtMs[0], nullptr);
++  if (!restart) {
++    Log(g->name + ": repaint kicks scheduled (" + reason + ")");
++  }
++}
++
++void OnKickTimer(Guard* g) {
++  KillTimer(g->window, kKickTimerId);
++  if (IsWindowVisible(g->window) && !IsIconic(g->window) &&
++      !g->in_size_move && ViewAlive(*g)) {
++    g->controller->ForceRedraw();
++    // A kick still waiting for its frame is left alone: see luna_repaint.h.
++    if (g->stage == Stage::kIdle) {
++      Grow(g);
++    }
++  }
++  ++g->next_kick;
++  if (g->next_kick < std::size(kKickAtMs)) {
++    SetTimer(g->window, kKickTimerId,
++             kKickAtMs[g->next_kick] - kKickAtMs[g->next_kick - 1], nullptr);
++  } else {
++    g->series_pending = false;
++  }
++}
++
++void OnSettleTimer(Guard* g) {
++  KillTimer(g->window, kSettleTimerId);
++  if (g->stage != Stage::kSettling) {
++    return;
++  }
++  if (!ViewAlive(*g)) {
++    g->stage = Stage::kIdle;
++    return;
++  }
++  g->stage = Stage::kConfirming;
++  ExpectFrame(*g);
++  // Draws a frame now if no resize is pending; if one is, the frame the
++  // resize itself asked for ends the wait instead.
++  g->controller->ForceRedraw();
++}
++
++void OnFrame(Guard* g, WPARAM generation) {
++  if (g->on_frame) {
++    g->on_frame();
++  }
++  if (generation != g->generation || g->stage != Stage::kConfirming) {
++    return;
++  }
++  if (!ViewAlive(*g)) {
++    g->stage = Stage::kIdle;
++    return;
++  }
++  LONG width = 0;
++  LONG height = 0;
++  if (!ClientSize(*g, &width, &height)) {
++    // Minimized meanwhile: the WM_SIZE of the restore grows it again.
++    return;
++  }
++  SetViewSize(*g, width, height);
++  g->stage = Stage::kIdle;
++  Log(g->name + ": repaint kick done (" + std::to_string(width) + "x" +
++      std::to_string(height) + ")");
++}
++
++// After the window's own WM_SIZE handling, which has just given the view the
++// client area's size.
++void OnSize(Guard* g, WPARAM type) {
++  if (type == SIZE_MINIMIZED) {
++    g->last_size = SIZE_MINIMIZED;
++    return;
++  }
++  if (type != SIZE_RESTORED && type != SIZE_MAXIMIZED) {
++    return;
++  }
++  bool changed = type != g->last_size;
++  g->last_size = type;
++  if (g->stage != Stage::kIdle) {
++    // A kick was under way and the view is back at the client size: if the
++    // 1 px wider frame was never drawn, that would be the wait described in
++    // luna_repaint.h. Growing again re-targets the resize; the kick then
++    // finishes as usual.
++    Grow(g);
++  }
++  if (changed) {
++    StartSeries(g, type == SIZE_MAXIMIZED ? "maximized" : "restored");
++  }
++}
++
++void OnPowerBroadcast(Guard* g, WPARAM event, LPARAM lparam) {
++  if (event == PBT_APMRESUMEAUTOMATIC || event == PBT_APMRESUMESUSPEND) {
++    StartSeries(g, "resumed");
++    return;
++  }
++  if (event != PBT_POWERSETTINGCHANGE || lparam == 0) {
++    return;
++  }
++  auto* setting = reinterpret_cast<const POWERBROADCAST_SETTING*>(lparam);
++  if (!IsEqualGUID(setting->PowerSetting, kConsoleDisplayState) ||
++      setting->DataLength < sizeof(DWORD)) {
++    return;
++  }
++  DWORD state = 0;
++  std::memcpy(&state, setting->Data, sizeof(state));
++  if (state == 0) {  // off
++    g->display_off = true;
++  } else if (state == 1 && g->display_off) {  // on (2 is dimmed)
++    g->display_off = false;
++    StartSeries(g, "display on");
++  }
++}
++
++void Unregister(Guard* g) {
++  KillTimer(g->window, kKickTimerId);
++  KillTimer(g->window, kSettleTimerId);
++  if (g->display_notify) {
++    UnregisterPowerSettingNotification(g->display_notify);
++    g->display_notify = nullptr;
++  }
++  if (g->session_notify) {
++    WTSUnRegisterSessionNotification(g->window);
++    g->session_notify = false;
++  }
++}
++
++LRESULT CALLBACK GuardProc(HWND hwnd, UINT message, WPARAM wparam,
++                           LPARAM lparam) {
++  Guard* g = GetGuard(hwnd);
++  if (g == nullptr) {
++    return DefWindowProcW(hwnd, message, wparam, lparam);
++  }
++  WNDPROC original = g->original;
++
++  const UINT frame_message = FrameMessage();
++  if (frame_message != 0 && message == frame_message) {
++    OnFrame(g, wparam);
++    return 0;
++  }
++
++  switch (message) {
++    case WM_TIMER:
++      if (wparam == kKickTimerId) {
++        OnKickTimer(g);
++        return 0;
++      }
++      if (wparam == kSettleTimerId) {
++        OnSettleTimer(g);
++        return 0;
++      }
++      break;
++    case WM_SHOWWINDOW:
++      if (wparam == TRUE) {
++        StartSeries(g, "shown");
++      }
++      break;
++    case WM_WINDOWPOSCHANGED: {
++      auto* pos = reinterpret_cast<const WINDOWPOS*>(lparam);
++      if (pos != nullptr && (pos->flags & SWP_SHOWWINDOW) != 0) {
++        StartSeries(g, "shown");
++      }
++      break;
++    }
++    case WM_SIZE: {
++      LRESULT result = CallWindowProcW(original, hwnd, message, wparam, lparam);
++      if (Guard* after = GetGuard(hwnd)) {
++        OnSize(after, wparam);
++      }
++      return result;
++    }
++    case WM_ENTERSIZEMOVE:
++      g->in_size_move = true;
++      break;
++    case WM_EXITSIZEMOVE:
++      g->in_size_move = false;
++      break;
++    case WM_DISPLAYCHANGE:
++      StartSeries(g, "display changed");
++      break;
++    case WM_POWERBROADCAST:
++      OnPowerBroadcast(g, wparam, lparam);
++      break;
++    case WM_WTSSESSION_CHANGE:
++      if (wparam == WTS_SESSION_UNLOCK || wparam == WTS_CONSOLE_CONNECT ||
++          wparam == WTS_REMOTE_CONNECT) {
++        StartSeries(g, "session unlocked");
++      }
++      break;
++    case WM_DESTROY:
++      Unregister(g);
++      break;
++    case WM_NCDESTROY: {
++      Unregister(g);
++      RemovePropW(hwnd, kGuardProp);
++      if (GetWindowLongPtrW(hwnd, GWLP_WNDPROC) ==
++          reinterpret_cast<LONG_PTR>(&GuardProc)) {
++        SetWindowLongPtrW(hwnd, GWLP_WNDPROC,
++                          reinterpret_cast<LONG_PTR>(original));
++      }
++      delete g;
++      return CallWindowProcW(original, hwnd, message, wparam, lparam);
++    }
++  }
++  return CallWindowProcW(original, hwnd, message, wparam, lparam);
++}
++
++}  // namespace
++
++void SetLogAppName(const std::wstring& app_name) {
++  g_app_name = app_name;
++}
++
++void Log(const std::string& message) {
++  if (g_app_name.empty()) {
++    return;
++  }
++  wchar_t app_data[MAX_PATH];
++  DWORD length = GetEnvironmentVariableW(L"APPDATA", app_data, MAX_PATH);
++  if (length == 0 || length >= MAX_PATH) {
++    return;
++  }
++  std::wstring dir = std::wstring(app_data) + L"\\" + g_app_name;
++  CreateDirectoryW(dir.c_str(), nullptr);
++  dir += L"\\log";
++  CreateDirectoryW(dir.c_str(), nullptr);
++  const std::wstring path = dir + L"\\flutter-error.log";
++  HANDLE file = CreateFileW(
++      path.c_str(), FILE_APPEND_DATA,
++      FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
++      OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
++  if (file == INVALID_HANDLE_VALUE) {
++    return;
++  }
++  LARGE_INTEGER size{};
++  // The Dart side starts the file over past 1 MB; this only stops a runaway.
++  if (GetFileSizeEx(file, &size) && size.QuadPart < 4 * 1024 * 1024) {
++    SYSTEMTIME now;
++    GetLocalTime(&now);
++    char prefix[96];
++    snprintf(prefix, sizeof(prefix),
++             "%04d-%02d-%02dT%02d:%02d:%02d.%03d [pid %lu] native: ",
++             static_cast<int>(now.wYear), static_cast<int>(now.wMonth),
++             static_cast<int>(now.wDay), static_cast<int>(now.wHour),
++             static_cast<int>(now.wMinute), static_cast<int>(now.wSecond),
++             static_cast<int>(now.wMilliseconds),
++             static_cast<unsigned long>(GetCurrentProcessId()));
++    const std::string line = prefix + message + "\n";
++    DWORD written = 0;
++    WriteFile(file, line.data(), static_cast<DWORD>(line.size()), &written,
++              nullptr);
++  }
++  CloseHandle(file);
++}
++
++void Attach(flutter::FlutterViewController* controller,
++            const std::string& name,
++            std::function<void()> on_frame) {
++  if (controller == nullptr || controller->view() == nullptr) {
++    return;
++  }
++  HWND view = controller->view()->GetNativeWindow();
++  HWND window = view ? GetAncestor(view, GA_PARENT) : nullptr;
++  if (window == nullptr || window == GetDesktopWindow() ||
++      GetGuard(window) != nullptr) {
++    return;
++  }
++  auto* g = new Guard();
++  g->window = window;
++  g->view = view;
++  g->controller = controller;
++  g->on_frame = std::move(on_frame);
++  g->name = name;
++  if (!SetPropW(window, kGuardProp, g)) {
++    delete g;
++    return;
++  }
++  g->original = reinterpret_cast<WNDPROC>(SetWindowLongPtrW(
++      window, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(&GuardProc)));
++  if (g->original == nullptr) {
++    RemovePropW(window, kGuardProp);
++    delete g;
++    return;
++  }
++  if (IsZoomed(window)) {
++    g->last_size = SIZE_MAXIMIZED;
++  } else if (IsIconic(window)) {
++    g->last_size = SIZE_MINIMIZED;
++  }
++  g->display_notify = RegisterPowerSettingNotification(
++      window, &kConsoleDisplayState, DEVICE_NOTIFY_WINDOW_HANDLE);
++  g->session_notify =
++      WTSRegisterSessionNotification(window, NOTIFY_FOR_THIS_SESSION) != FALSE;
++  Log(name + ": repaint guard on");
++}
++
++}  // namespace luna_repaint
+diff --git a/flutter/windows/runner/luna_repaint.h b/flutter/windows/runner/luna_repaint.h
+new file mode 100644
+index 0000000..8e2fb2d
+--- /dev/null
++++ b/flutter/windows/runner/luna_repaint.h
+@@ -0,0 +1,50 @@
++#ifndef RUNNER_LUNA_REPAINT_H_
++#define RUNNER_LUNA_REPAINT_H_
++
++// LunaDesk: keeps a Flutter window from staying white once it is on screen.
++//
++// Seen on a Windows VM without a GPU (ANGLE on WARP): the engine draws the
++// first frame, but the window shows white until the user resizes it. It hits
++// windows drawn while hidden and then shown (also maximized), windows that
++// were on screen while the monitor was off, and windows restored from
++// minimized. Scheduling a frame does not heal it; a resize does, because the
++// embedder then destroys and re-creates the render surface. So whenever a
++// window becomes visible or changes presentation state, the guard resizes the
++// Flutter view (the child window only; the top-level window keeps its size and
++// state) by 1 px and back, three times over the next ~1.5 s.
++//
++// The way back is the delicate part. On a resize the embedder only presents
++// frames of the new size until one arrives. Going back before a frame of the
++// intermediate size was drawn would leave it waiting for a size that is never
++// drawn again, a white window of its own. So the guard goes back only after
++// the view has settled and the engine has drawn a frame requested after that.
++
++#include <windows.h>
++
++#include <functional>
++#include <string>
++
++namespace flutter {
++class FlutterViewController;
++}
++
++namespace luna_repaint {
++
++// Name of the app's directory under %APPDATA%, for the log file the Dart side
++// also writes (%APPDATA%\<app name>\log\flutter-error.log).
++void SetLogAppName(const std::wstring& app_name);
++
++// Appends one line to that log. Never fails loudly.
++void Log(const std::string& message);
++
++// Watches the top-level window that hosts |controller|'s view. The view must
++// already be parented to it. |name| goes into the log lines. |on_frame| runs
++// on the platform thread after a frame the guard asked for was drawn.
++// The guard removes itself when the window is destroyed.
++void Attach(flutter::FlutterViewController* controller,
++            const std::string& name,
++            std::function<void()> on_frame = nullptr);
++
++}  // namespace luna_repaint
++
++#endif  // RUNNER_LUNA_REPAINT_H_
+diff --git a/flutter/windows/runner/main.cpp b/flutter/windows/runner/main.cpp
+index 4ac6b99..95945da 100644
+--- a/flutter/windows/runner/main.cpp
++++ b/flutter/windows/runner/main.cpp
+@@ -10,6 +10,7 @@
+ #include "win32_desktop.h"
+ #include "flutter_window.h"
+ #include "utils.h"
++#include "luna_repaint.h"
+ #include "service_control.h"
+ 
+ typedef char** (*FUNC_RUSTDESK_CORE_MAIN)(int*);
+@@ -92,6 +93,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
+       app_name = std::wstring(app_name_buffer);
+     }
+   }
++  luna_repaint::SetLogAppName(app_name);
+ 
+   // Uri links dispatch
+   HWND hwnd = ::FindWindowW(getWindowClassName(), app_name.c_str());
+@@ -155,6 +157,9 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
+   project.set_dart_entrypoint_arguments(std::move(command_line_arguments));
+ 
+   FlutterWindow window(project);
++  window.SetRepaintGuardName(is_cm_page        ? "connection manager"
++                             : is_install_page ? "install window"
++                                               : "main window");
+ 
+   // Get primary monitor's work area.
+   Win32Window::Point workarea_origin(0, 0);

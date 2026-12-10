@@ -41,7 +41,17 @@ out the upstream tag named in [`UPSTREAM`](UPSTREAM) and applies them.
   is a single "connect to a computer" card with the recent list below (no LAN discovery,
   address book or account login: there is no account server). The session toolbar and the
   window shown on the accessed PC use the brand gradient, and that window says who is in
-  control and offers a red "Encerrar acesso".
+  control and offers a red "Encerrar acesso". Upstream minimizes that window a few seconds
+  after a connection is authorized; here it stays up while anyone is connected (the person at
+  the PC can still minimize it).
+- **No white windows.** On machines without a GPU (software rendering) a Flutter window could
+  stay white until resized: after being shown, maximized or restored, or when it was drawn while
+  the monitor was off. The Windows runner resizes the Flutter view by 1 px and back a few times
+  after each of those events (also display wake-up and session unlock), for the main window,
+  the connection manager and the session windows. See `flutter/windows/runner/luna_repaint.h`
+  in `patches/rustdesk-0007-*`. The Dart startup trace and errors go to
+  `%APPDATA%\<AppName>\log\flutter-error.log`, and the runner adds a line there each time it
+  does this.
 - **Not included:** upstream's remote printer driver (it installs a device named after RustDesk).
 
 The exact changes are the files in [`patches/`](patches) and the substitutions in
